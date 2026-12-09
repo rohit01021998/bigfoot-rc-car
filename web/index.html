@@ -35,8 +35,9 @@ button.act{outline:2px solid var(--acc)}
  <label><span>🎮 Gamepad control</span><input id="gpon" type="checkbox" checked></label>
  <div class="hint" id="gpst" style="text-align:left">No gamepad detected. Press any button on it.</div>
  <label><span>Throttle input</span><select id="gpmode">
-   <option value="triggers">Triggers (RT fwd, LT back)</option>
-   <option value="stick">Left stick up/down</option></select></label>
+   <option value="stick">Left stick (up/down + left/right)</option>
+   <option value="triggers">Triggers (RT fwd, LT back)</option></select></label>
+ <label>Speed level (LB to change) <span id="lvl">2 / 4</span></label>
  <label>Path recording</label>
  <div class="row"><button id="recb">⏺ Record</button><button id="retb">↩ Retrace</button></div>
  <div class="hint" id="recst" style="text-align:left">Nothing recorded.</div>
@@ -123,6 +124,7 @@ function retrace(){
 }
 $("recb").onclick=toggleRec; $("retb").onclick=retrace;
 // ---- gamepad (standard mapping: 0=A 1=B 2=X 3=Y, 6=LT 7=RT, axes 0/1 left stick, 2/3 right stick)
+let spdLvl=2; $("speed").value=50; $("sv").textContent=50;
 const DZ=0.15; let gpPrev=[], gpWasActive=false;
 const dz=v=>Math.abs(v)<DZ?0:v;
 function gpLoop(){
@@ -131,7 +133,10 @@ function gpLoop(){
   if(!gp){$("gpst").textContent="No gamepad detected. Press any button on it.";return}
   const b=i=>gp.buttons[i]?gp.buttons[i].value:0, pressed=i=>gp.buttons[i]&&gp.buttons[i].pressed;
   let thr = $("gpmode").value=="triggers" ? b(7)-b(6) : -dz(gp.axes[1]||0);
-  const steerX=dz(gp.axes[0]||0)||dz(gp.axes[2]||0);
+  const steerX=dz(gp.axes[0]||0);
+  // LB (button 4): cycle speed level 25/50/75/100 %
+  const lb=pressed(4); if(lb&&!gpPrev[4]){spdLvl=spdLvl%4+1;$("speed").value=spdLvl*25;$("sv").textContent=spdLvl*25;$("lvl").textContent=spdLvl+" / 4"}
+  gpPrev[4]=lb;
   thr=dz(thr);
   $("gpst").textContent=`${gp.id.slice(0,40)} [${gp.mapping||"non-standard"}] · throttle ${(thr*100|0)}% · steer ${(steerX*100|0)}%  (A–Y = F1–F4, B = stop) · last button: ${lastBtn??"–"}`;
   // record / retrace bindings (any button index, incl. MR/ML)
