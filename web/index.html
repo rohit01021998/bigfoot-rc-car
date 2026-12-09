@@ -32,6 +32,11 @@ button.act{outline:2px solid var(--acc)}
  <label>Max speed <span id="sv">35</span></label><input id="speed" type="range" min="5" max="100" value="35">
  <label>Steering amount <span id="tv">100</span></label><input id="steer" type="range" min="10" max="100" value="100">
  <label><span>Swap left / right</span><input id="swap" type="checkbox"></label>
+ <label><span>🎮 Gamepad control</span><input id="gpon" type="checkbox" checked></label>
+ <div class="hint" id="gpst" style="text-align:left">No gamepad detected. Press any button on it.</div>
+ <label><span>Throttle input</span><select id="gpmode">
+   <option value="triggers">Triggers (RT fwd, LT back)</option>
+   <option value="stick">Left stick up/down</option></select></label>
  <label>Function buttons (lights etc.)</label>
  <div class="row"><button data-b="0">F1</button><button data-b="1">F2</button><button data-b="2">F3</button><button data-b="3">F4</button></div>
 </div>
@@ -78,4 +83,34 @@ addEventListener("keydown",e=>{const k=e.key.toLowerCase();boost=e.shiftKey;
   if("wasd".includes(k)&&k.length==1){keys.add(k);fromKeys()}});
 addEventListener("keyup",e=>{boost=e.shiftKey;keys.delete(e.key.toLowerCase());fromKeys()});
 addEventListener("blur",()=>{keys.clear();fromKeys()});
+// ---- gamepad (standard mapping: 0=A 1=B 2=X 3=Y, 6=LT 7=RT, axes 0/1 left stick, 2/3 right stick)
+const DZ=0.15; let gpPrev=[], gpWasActive=false;
+const dz=v=>Math.abs(v)<DZ?0:v;
+function gpLoop(){
+  requestAnimationFrame(gpLoop);
+  const gp=[...navigator.getGamepads()].find(g=>g&&g.connected);
+  if(!gp){$("gpst").textContent="No gamepad detected. Press any button on it.";return}
+  const b=i=>gp.buttons[i]?gp.buttons[i].value:0, pressed=i=>gp.buttons[i]&&gp.buttons[i].pressed;
+  let thr = $("gpmode").value=="triggers" ? b(7)-b(6) : -dz(gp.axes[1]||0);
+  const steerX=dz(gp.axes[0]||0)||dz(gp.axes[2]||0);
+  thr=dz(thr);
+  $("gpst").textContent=`${gp.id.slice(0,40)} [${gp.mapping||"non-standard"}] · throttle ${(thr*100|0)}% · steer ${(steerX*100|0)}%  (A–Y = F1–F4, B = stop)`;
+  if(!$("gpon").checked)return;
+  // edge-triggered buttons
+  [0,1,2,3].forEach(i=>{const p=pressed(i);if(p&&!gpPrev[i]){
+      if(i==1){cmd={forward:0,turn:0};send(true)}
+      else{const bit={0:0,2:1,3:2}[i];funcs^=1<<bit;document.querySelector(`[data-b="${bit}"]`).classList.toggle("act");send(true)}}
+    gpPrev[i]=p});
+  const active=thr!==0||steerX!==0;
+  if(!active&&!gpWasActive)return;          // idle: don't fight the joystick/keyboard
+  gpWasActive=active;
+  const max=+$("speed").value;
+  cmd.forward=thr>0?1:thr<0?-1:0;
+  cmd.turn=steerX<0?1:steerX>0?-1:0;
+  const m={type:"drive",forward:cmd.forward,turn:cmd.turn*($("swap").checked?-1:1),
+    speed:Math.max(1,Math.round(Math.abs(thr)*max)),steer:Math.max(10,Math.round(Math.abs(steerX)*+$("steer").value)),funcs};
+  const k=JSON.stringify(m); if(k!==last&&ws&&ws.readyState==1){last=k;ws.send(k)}
+}
+addEventListener("gamepadconnected",e=>$("gpst").textContent="Connected: "+e.gamepad.id);
+requestAnimationFrame(gpLoop);
 </script></body></html>
