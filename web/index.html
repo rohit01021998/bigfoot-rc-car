@@ -37,6 +37,11 @@ button.act{outline:2px solid var(--acc)}
  <label><span>Throttle input</span><select id="gpmode">
    <option value="triggers">Triggers (RT fwd, LT back)</option>
    <option value="stick">Left stick up/down</option></select></label>
+ <label>Path recording</label>
+ <div class="row"><button id="recb">⏺ Record</button><button id="retb">↩ Retrace</button></div>
+ <div class="hint" id="recst" style="text-align:left">Nothing recorded.</div>
+ <div class="row" style="margin-top:6px"><button id="setrec">Set record button</button><button id="setret">Set retrace button</button></div>
+ <div class="hint" id="bindst" style="text-align:left"></div>
  <label>Function buttons (lights etc.)</label>
  <div class="row"><button data-b="0">F1</button><button data-b="1">F2</button><button data-b="2">F3</button><button data-b="3">F4</button></div>
 </div>
@@ -58,10 +63,10 @@ for(const id of["speed","steer"])$(id).oninput=()=>{$(id[0]=="s"&&id=="speed"?"s
 $("swap").onchange=()=>send(true);
 document.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{funcs^=1<<b.dataset.b;b.classList.toggle("act");send(true)});
 function send(force){
-  if(!ws||ws.readyState!=1)return;
+  if(!ws||ws.readyState!=1||play)return;
   let turn=cmd.turn*($("swap").checked?-1:1);
   const m={type:"drive",forward:cmd.forward,turn,speed:boost?100:+$("speed").value,steer:+$("steer").value,funcs};
-  const k=JSON.stringify(m); if(k!==last||force){last=k;ws.send(k)}
+  const k=JSON.stringify(m); if(k!==last||force){last=k;tx(m)}
 }
 // joystick
 const pad=$("pad"),knob=$("knob");let drag=false;
@@ -83,6 +88,40 @@ addEventListener("keydown",e=>{const k=e.key.toLowerCase();boost=e.shiftKey;
   if("wasd".includes(k)&&k.length==1){keys.add(k);fromKeys()}});
 addEventListener("keyup",e=>{boost=e.shiftKey;keys.delete(e.key.toLowerCase());fromKeys()});
 addEventListener("blur",()=>{keys.clear();fromKeys()});
+// ---- record & retrace
+let rec=null, path=[], play=null, gpAll=[], lastBtn=null, learn=null;
+const bind={rec:+(localStorage.getItem("bind_rec")??-1), ret:+(localStorage.getItem("bind_ret")??-1)};
+function showBinds(){$("bindst").textContent=learn?`Press the gamepad button to use for ${learn=="rec"?"Record":"Retrace"}…`:
+  `Record = button ${bind.rec<0?"(not set)":bind.rec} · Retrace = button ${bind.ret<0?"(not set)":bind.ret}`}
+showBinds();
+$("setrec").onclick=()=>{learn="rec";showBinds()}; $("setret").onclick=()=>{learn="ret";showBinds()};
+function tx(m){ws.send(JSON.stringify(m)); if(rec)rec.push({t:performance.now(),m})}
+function toggleRec(){
+  if(play)return;
+  if(!rec){rec=[{t:performance.now(),m:{type:"drive",forward:0,turn:0,speed:0,steer:100,funcs}}];
+    $("recb").textContent="⏹ Stop recording";$("recb").classList.add("act");$("recst").textContent="Recording… drive the car.";}
+  else{rec.push({t:performance.now(),m:{type:"drive",forward:0,turn:0,speed:0,steer:100,funcs}});
+    path=rec;rec=null;$("recb").textContent="⏺ Record";$("recb").classList.remove("act");
+    $("recst").textContent=`Recorded ${((path.at(-1).t-path[0].t)/1000).toFixed(1)} s, ${path.length} steps. Press Retrace to drive it back.`;}
+}
+function stopPlay(){if(play){clearTimeout(play);play=null}
+  ws.send(JSON.stringify({type:"drive",forward:0,turn:0,speed:0,steer:100,funcs}));$("retb").classList.remove("act");
+  $("recst").textContent="Retrace stopped.";}
+function retrace(){
+  if(rec)toggleRec();
+  if(play){stopPlay();return}
+  if(path.length<2){$("recst").textContent="Record a path first.";return}
+  // walk the recording backwards: each step runs for the same time, with direction flipped
+  const steps=[];
+  for(let i=path.length-2;i>=0;i--){const m={...path[i].m,forward:-path[i].m.forward,funcs};
+    steps.push({m,d:path[i+1].t-path[i].t});}
+  let i=0;$("retb").classList.add("act");
+  const next=()=>{if(i>=steps.length){play=null;stopPlay();$("recst").textContent="Retrace done.";return}
+    const s=steps[i++];ws.send(JSON.stringify(s.m));
+    $("recst").textContent=`Retracing… ${i}/${steps.length}`;play=setTimeout(next,s.d)};
+  play=setTimeout(next,0);
+}
+$("recb").onclick=toggleRec; $("retb").onclick=retrace;
 // ---- gamepad (standard mapping: 0=A 1=B 2=X 3=Y, 6=LT 7=RT, axes 0/1 left stick, 2/3 right stick)
 const DZ=0.15; let gpPrev=[], gpWasActive=false;
 const dz=v=>Math.abs(v)<DZ?0:v;
@@ -94,11 +133,19 @@ function gpLoop(){
   let thr = $("gpmode").value=="triggers" ? b(7)-b(6) : -dz(gp.axes[1]||0);
   const steerX=dz(gp.axes[0]||0)||dz(gp.axes[2]||0);
   thr=dz(thr);
-  $("gpst").textContent=`${gp.id.slice(0,40)} [${gp.mapping||"non-standard"}] · throttle ${(thr*100|0)}% · steer ${(steerX*100|0)}%  (A–Y = F1–F4, B = stop)`;
-  if(!$("gpon").checked)return;
+  $("gpst").textContent=`${gp.id.slice(0,40)} [${gp.mapping||"non-standard"}] · throttle ${(thr*100|0)}% · steer ${(steerX*100|0)}%  (A–Y = F1–F4, B = stop) · last button: ${lastBtn??"–"}`;
+  // record / retrace bindings (any button index, incl. MR/ML)
+  gp.buttons.forEach((bt,i)=>{const p=bt.pressed;
+    if(p&&!gpAll[i]){
+      if(learn){bind[learn]=i;localStorage.setItem("bind_"+learn,i);learn=null;showBinds()}
+      else if(i===bind.rec)toggleRec();
+      else if(i===bind.ret)retrace();
+      lastBtn=i;}
+    gpAll[i]=p});
+  if(!$("gpon").checked||play)return;
   // edge-triggered buttons
   [0,1,2,3].forEach(i=>{const p=pressed(i);if(p&&!gpPrev[i]){
-      if(i==1){cmd={forward:0,turn:0};send(true)}
+      if(i==1){if(play)stopPlay();cmd={forward:0,turn:0};send(true)}
       else{const bit={0:0,2:1,3:2}[i];funcs^=1<<bit;document.querySelector(`[data-b="${bit}"]`).classList.toggle("act");send(true)}}
     gpPrev[i]=p});
   const active=thr!==0||steerX!==0;
@@ -109,7 +156,7 @@ function gpLoop(){
   cmd.turn=steerX<0?1:steerX>0?-1:0;
   const m={type:"drive",forward:cmd.forward,turn:cmd.turn*($("swap").checked?-1:1),
     speed:Math.max(1,Math.round(Math.abs(thr)*max)),steer:Math.max(10,Math.round(Math.abs(steerX)*+$("steer").value)),funcs};
-  const k=JSON.stringify(m); if(k!==last&&ws&&ws.readyState==1){last=k;ws.send(k)}
+  const k=JSON.stringify(m); if(k!==last&&ws&&ws.readyState==1){last=k;tx(m)}
 }
 addEventListener("gamepadconnected",e=>$("gpst").textContent="Connected: "+e.gamepad.id);
 requestAnimationFrame(gpLoop);
