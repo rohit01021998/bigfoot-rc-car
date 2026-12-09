@@ -8,6 +8,12 @@
 body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;padding:16px}
 h1{margin:0 0 12px;font-size:20px;text-align:center}
 h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut)}
+.view3d{position:relative;max-width:1000px;height:min(52vh,460px);margin:0 auto 14px;border-radius:14px;overflow:hidden;background:#000}
+#v3d{position:absolute;inset:0}#v3d canvas{display:block;touch-action:none}
+.ov{position:absolute;left:12px;top:10px;right:12px;display:flex;justify-content:space-between;align-items:center;font-weight:600;text-shadow:0 1px 3px #000}
+.ov button{background:#0008;border-color:#fff3}
+.ov2{position:absolute;left:12px;bottom:12px;text-shadow:0 1px 3px #000;color:#ddd}
+.prog{position:absolute;left:0;right:0;bottom:0;height:5px;background:#0006;display:none}.prog b{display:block;height:100%;width:0;background:var(--bad)}
 .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));max-width:1000px;margin:0 auto}
 .panel{background:var(--panel);border-radius:14px;padding:14px 16px}
 .bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
@@ -39,6 +45,10 @@ td:nth-child(2){color:var(--acc);font-family:ui-monospace,monospace;text-align:c
 td:last-child{text-align:right}td button{padding:5px 10px;font-size:13px}
 </style></head><body>
 <h1>🚙 Bigfoot Controller</h1>
+<div class="view3d"><div id="v3d"></div>
+ <div class="ov"><span id="ovcmd">stopped</span><button id="reset3d">Reset view</button></div>
+ <div class="ov2 hint">Simulated from the commands sent (the car reports nothing back) · drag to orbit · scroll to zoom</div>
+ <div class="prog" id="prog"><b id="progb"></b></div></div>
 <div class="grid">
 
  <div class="panel">
@@ -83,6 +93,11 @@ td:last-child{text-align:right}td button{padding:5px 10px;font-size:13px}
  </div>
 
 </div>
+<script type="module">
+import {createCar3D} from "/static/car3d.js";
+window.car3d=createCar3D(document.getElementById("v3d"));
+document.getElementById("reset3d").onclick=()=>window.car3d.reset();
+</script>
 <script>
 const $=id=>document.getElementById(id);
 const NAMES={speed:"Speed level (LB)",stop:"Stop",record:"Record path (MR)",retrace:"Retrace path (ML)",f1:"F1",f2:"F2",f3:"F3"};
@@ -107,7 +122,11 @@ function render(){
     (c.forward||c.turn?`· speed ${c.speed}% · steer ${c.steer}%`:"stopped");
   $("recb").classList.toggle("act",!!S.recording);$("recb").textContent=S.recording?"⏹ Stop recording":"⏺ Record";
   $("retb").classList.toggle("act",!!S.retracing);$("retb").textContent=S.retracing?"⏹ Stop retrace":"↩ Retrace";
-  $("recst").textContent=S.recording?"Recording… drive the car.":S.retracing?"Retracing the path in reverse…":
+  const tot=S.retrace_total||0,at=S.retrace_at||0;
+  $("prog").style.display=S.retracing?"block":"none";$("progb").style.width=(tot?at/tot*100:0)+"%";
+  $("ovcmd").textContent=(S.recording?"⏺ REC  ":S.retracing?`↩ RETRACE ${at.toFixed(1)}/${tot.toFixed(1)}s  `:"")+$("cmdtxt").textContent;
+  window.car3d&&window.car3d.setCommand(S.cmd);
+  $("recst").textContent=S.recording?"Recording… drive the car.":S.retracing?`Retracing in reverse… ${at.toFixed(1)}s of ${tot.toFixed(1)}s`:
     S.path_len?`Saved path: ${S.path_secs}s, ${S.path_len} steps.`:"Nothing recorded.";
   const g=S.gamepad||{},ax=g.axes||{},pressed=g.pressed||[];
   $("gpname").textContent=g.connected?g.name:"Not connected — plug in / switch on the gamepad";

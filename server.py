@@ -31,14 +31,19 @@ STOP = {"forward": 0, "turn": 0, "speed": 0, "steer": 0}
 
 
 # ---------------------------------------------------------------- driving core
-async def apply(c, source="ui"):
+async def apply(c, source="ui", force=False):
     """Single choke point for every drive command (records it if recording)."""
     global cur
     if not state["paired"] or state["busy"]:
         return
     if retrace_task and source != "retrace":
         return
-    cur = {k: int(c.get(k, 0)) for k in STOP}
+    new = {k: int(c.get(k, 0)) for k in STOP}
+    for k in ("speed", "steer"):                 # 5 % steps: kills analog jitter
+        new[k] = 0 if new[k] <= 0 else max(5, round(new[k] / 5) * 5)
+    if new == cur and not force:
+        return                                   # nothing changed: don't send, don't record
+    cur = new
     async with lock:
         await car.drive(cur["forward"], cur["turn"], cur["speed"], cur["steer"], state["funcs"])
     if rec is not None and source != "retrace":
@@ -61,11 +66,20 @@ def toggle_record():
 async def _retrace():
     global retrace_task
     try:
+        # walk the recording backwards; each command lasts exactly as long as it did,
+        # with the direction flipped. Scheduled against a fixed clock so delays never pile up.
         steps = [({**path[i][1], "forward": -path[i][1]["forward"]}, path[i + 1][0] - path[i][0])
                  for i in range(len(path) - 2, -1, -1)]
+        t0, at = time.monotonic(), 0.0
+        state["retrace_total"] = round(sum(d for _, d in steps), 1)
         for c, dur in steps:
+            state["retrace_at"] = round(at, 1)
+            wait = t0 + at - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
             await apply(c, "retrace")
-            await asyncio.sleep(dur)
+            at += dur
+        await asyncio.sleep(max(0.0, t0 + at - time.monotonic()))
     finally:
         retrace_task = None
         state["retracing"] = False
@@ -85,6 +99,7 @@ def toggle_retrace():
 
 
 async def action(name):
+    print(f"[action] {name} paired={state['paired']} rec={rec is not None} path={len(path)} retracing={bool(retrace_task)}", flush=True)
     if name == "speed":
         state["level"] = state["level"] % 4 + 1
     elif name == "stop":
@@ -96,7 +111,7 @@ async def action(name):
         toggle_retrace()
     elif name in ("f1", "f2", "f3"):
         state["funcs"] ^= 1 << int(name[1:]) - 1
-        await apply(cur)
+        await apply(cur, force=True)
     await push()
 
 
@@ -217,6 +232,7 @@ async def on_stop(app):
 app = web.Application()
 app.router.add_get("/", index)
 app.router.add_get("/ws", ws_handler)
+app.router.add_static("/static/", ROOT / "web")
 app.on_startup.append(on_start); app.on_cleanup.append(on_stop)
 
 if __name__ == "__main__":
