@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Bigfoot Controller</title>
+<style>
+:root{--bg:#14161a;--panel:#1e2127;--fg:#e8e8e8;--mut:#8a8f98;--acc:#f5a623;--ok:#3ecf8e;--bad:#ef5350}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:16px;gap:14px}
+h1{margin:0;font-size:20px;letter-spacing:.5px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+button{background:var(--panel);color:var(--fg);border:1px solid #333;border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer}
+button.primary{background:var(--acc);color:#111;border:0;font-weight:600}
+button:disabled{opacity:.5}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block;margin-right:6px}
+.dot.on{background:var(--ok)}
+.panel{background:var(--panel);border-radius:14px;padding:14px 18px;width:min(420px,100%)}
+label{display:flex;justify-content:space-between;color:var(--mut);margin:6px 0}
+input[type=range]{width:100%;accent-color:var(--acc)}
+#pad{width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,#2a2e36,#1a1c21);border:2px solid #333;position:relative;touch-action:none}
+#knob{width:90px;height:90px;border-radius:50%;background:var(--acc);position:absolute;left:85px;top:85px;box-shadow:0 4px 14px #0008;pointer-events:none}
+.stop{background:var(--bad);color:#fff;border:0;font-weight:700;width:min(420px,100%);padding:14px}
+.hint{color:var(--mut);font-size:13px;text-align:center}
+.row{display:flex;gap:8px}.row button{flex:1}
+button.act{outline:2px solid var(--acc)}
+</style></head><body>
+<h1>🚙 Bigfoot Controller</h1>
+<div class="bar"><span><span id="dot" class="dot"></span><span id="st">Not paired</span></span>
+<button id="pair" class="primary">Pair car</button></div>
+<div id="pad"><div id="knob"></div></div>
+<button class="stop" id="stopb">STOP</button>
+<div class="panel">
+ <label>Max speed <span id="sv">35</span></label><input id="speed" type="range" min="5" max="100" value="35">
+ <label>Steering amount <span id="tv">100</span></label><input id="steer" type="range" min="10" max="100" value="100">
+ <label><span>Swap left / right</span><input id="swap" type="checkbox"></label>
+ <label>Function buttons (lights etc.)</label>
+ <div class="row"><button data-b="0">F1</button><button data-b="1">F2</button><button data-b="2">F3</button><button data-b="3">F4</button></div>
+</div>
+<div class="hint">Keyboard: W/S forward/back · A/D turn · Space stop · Shift = full speed</div>
+<script>
+const $=id=>document.getElementById(id);
+let ws,paired=false,cmd={forward:0,turn:0},funcs=0,boost=false,last="";
+function connect(){
+  ws=new WebSocket((location.protocol=="https:"?"wss://":"ws://")+location.host+"/ws");
+  ws.onmessage=e=>{const s=JSON.parse(e.data);paired=s.paired;
+    $("dot").className="dot"+(paired?" on":"");
+    $("st").textContent=s.busy?"Pairing… keep the car on":s.error?s.error:paired?"Paired · car "+s.car_id:"Not paired";
+    $("pair").disabled=s.busy;$("pair").textContent=paired?"Re-pair":"Pair car";};
+  ws.onclose=()=>{$("st").textContent="Server disconnected";$("dot").className="dot";setTimeout(connect,1000)};
+}
+connect();
+$("pair").onclick=()=>ws.send(JSON.stringify({type:"pair"}));
+for(const id of["speed","steer"])$(id).oninput=()=>{$(id[0]=="s"&&id=="speed"?"sv":"tv").textContent=$(id).value;send(true)};
+$("swap").onchange=()=>send(true);
+document.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{funcs^=1<<b.dataset.b;b.classList.toggle("act");send(true)});
+function send(force){
+  if(!ws||ws.readyState!=1)return;
+  let turn=cmd.turn*($("swap").checked?-1:1);
+  const m={type:"drive",forward:cmd.forward,turn,speed:boost?100:+$("speed").value,steer:+$("steer").value,funcs};
+  const k=JSON.stringify(m); if(k!==last||force){last=k;ws.send(k)}
+}
+// joystick
+const pad=$("pad"),knob=$("knob");let drag=false;
+function setKnob(x,y){knob.style.left=85+x+"px";knob.style.top=85+y+"px"}
+function padMove(e){if(!drag)return;const r=pad.getBoundingClientRect();
+  let x=e.clientX-r.left-130,y=e.clientY-r.top-130;const d=Math.hypot(x,y),R=100;
+  if(d>R){x*=R/d;y*=R/d}setKnob(x,y);
+  cmd.forward=y<-30?1:y>30?-1:0; cmd.turn=x>30?-1:x<-30?1:0; send()}
+pad.onpointerdown=e=>{drag=true;pad.setPointerCapture(e.pointerId);padMove(e)};
+pad.onpointermove=padMove;
+pad.onpointerup=pad.onpointercancel=()=>{drag=false;setKnob(0,0);cmd={forward:0,turn:0};send()};
+$("stopb").onclick=()=>{cmd={forward:0,turn:0};setKnob(0,0);send(true)};
+// keyboard
+const keys=new Set();
+function fromKeys(){cmd.forward=(keys.has("w")?1:0)-(keys.has("s")?1:0);
+  cmd.turn=(keys.has("a")?1:0)-(keys.has("d")?1:0);send()}
+addEventListener("keydown",e=>{const k=e.key.toLowerCase();boost=e.shiftKey;
+  if(k==" "){keys.clear();fromKeys();e.preventDefault();return}
+  if("wasd".includes(k)&&k.length==1){keys.add(k);fromKeys()}});
+addEventListener("keyup",e=>{boost=e.shiftKey;keys.delete(e.key.toLowerCase());fromKeys()});
+addEventListener("blur",()=>{keys.clear();fromKeys()});
+</script></body></html>
