@@ -3,166 +3,155 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Bigfoot Controller</title>
 <style>
-:root{--bg:#14161a;--panel:#1e2127;--fg:#e8e8e8;--mut:#8a8f98;--acc:#f5a623;--ok:#3ecf8e;--bad:#ef5350}
+:root{--bg:#14161a;--panel:#1e2127;--fg:#e8e8e8;--mut:#8a8f98;--acc:#f5a623;--ok:#3ecf8e;--bad:#ef5350;--line:#30343c}
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:16px;gap:14px}
-h1{margin:0;font-size:20px;letter-spacing:.5px}
-.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
-button{background:var(--panel);color:var(--fg);border:1px solid #333;border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;padding:16px}
+h1{margin:0 0 12px;font-size:20px;text-align:center}
+h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));max-width:1000px;margin:0 auto}
+.panel{background:var(--panel);border-radius:14px;padding:14px 16px}
+.bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+button{background:#272b33;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:14px;cursor:pointer}
 button.primary{background:var(--acc);color:#111;border:0;font-weight:600}
+button.act{background:var(--acc);color:#111}
+button.rec.act{background:var(--bad);color:#fff}
 button:disabled{opacity:.5}
-.dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block;margin-right:6px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block;margin-right:6px;vertical-align:middle}
 .dot.on{background:var(--ok)}
-.panel{background:var(--panel);border-radius:14px;padding:14px 18px;width:min(420px,100%)}
-label{display:flex;justify-content:space-between;color:var(--mut);margin:6px 0}
-input[type=range]{width:100%;accent-color:var(--acc)}
-#pad{width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,#2a2e36,#1a1c21);border:2px solid #333;position:relative;touch-action:none}
-#knob{width:90px;height:90px;border-radius:50%;background:var(--acc);position:absolute;left:85px;top:85px;box-shadow:0 4px 14px #0008;pointer-events:none}
-.stop{background:var(--bad);color:#fff;border:0;font-weight:700;width:min(420px,100%);padding:14px}
-.hint{color:var(--mut);font-size:13px;text-align:center}
-.row{display:flex;gap:8px}.row button{flex:1}
-button.act{outline:2px solid var(--acc)}
+label{display:flex;justify-content:space-between;align-items:center;color:var(--mut);margin:8px 0}
+#pad{width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,#2a2e36,#1a1c21);border:2px solid var(--line);position:relative;touch-action:none;margin:6px auto}
+#knob{width:76px;height:76px;border-radius:50%;background:var(--acc);position:absolute;left:72px;top:72px;box-shadow:0 4px 14px #0008;pointer-events:none}
+.stop{background:var(--bad);color:#fff;border:0;font-weight:700;width:100%;padding:13px;margin-top:8px}
+.row{display:flex;gap:8px;margin:6px 0}.row>*{flex:1}
+.hint{color:var(--mut);font-size:13px}
+.lv{display:flex;gap:6px}.lv button{flex:1;padding:8px 0}
+.gpviz{display:flex;gap:16px;align-items:center;justify-content:center;margin:6px 0 10px}
+.stick{width:90px;height:90px;border-radius:50%;border:2px solid var(--line);position:relative;background:#16181c}
+.stick i{position:absolute;width:22px;height:22px;border-radius:50%;background:var(--acc);left:32px;top:32px}
+.meter{height:8px;background:#16181c;border-radius:4px;overflow:hidden;position:relative;margin-top:4px}
+.meter b{position:absolute;top:0;bottom:0;background:var(--acc)}
+.btns{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.btns span{font:12px ui-monospace,monospace;padding:3px 6px;border-radius:6px;background:#16181c;color:var(--mut)}
+.btns span.on{background:var(--acc);color:#111}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:5px 2px;border-top:1px solid var(--line)}
+td:nth-child(2){color:var(--acc);font-family:ui-monospace,monospace;text-align:center}
+td:last-child{text-align:right}td button{padding:5px 10px;font-size:13px}
 </style></head><body>
 <h1>🚙 Bigfoot Controller</h1>
-<div class="bar"><span><span id="dot" class="dot"></span><span id="st">Not paired</span></span>
-<button id="pair" class="primary">Pair car</button></div>
-<div id="pad"><div id="knob"></div></div>
-<button class="stop" id="stopb">STOP</button>
-<div class="panel">
- <label>Max speed <span id="sv">35</span></label><input id="speed" type="range" min="5" max="100" value="35">
- <label>Steering amount <span id="tv">100</span></label><input id="steer" type="range" min="10" max="100" value="100">
- <label><span>Swap left / right</span><input id="swap" type="checkbox"></label>
- <label><span>🎮 Gamepad control</span><input id="gpon" type="checkbox" checked></label>
- <div class="hint" id="gpst" style="text-align:left">No gamepad detected. Press any button on it.</div>
- <label><span>Throttle input</span><select id="gpmode">
-   <option value="stick">Left stick (up/down + left/right)</option>
-   <option value="triggers">Triggers (RT fwd, LT back)</option></select></label>
- <label>Speed level (LB to change) <span id="lvl">2 / 4</span></label>
- <label>Path recording</label>
- <div class="row"><button id="recb">⏺ Record</button><button id="retb">↩ Retrace</button></div>
- <div class="hint" id="recst" style="text-align:left">Nothing recorded.</div>
- <div class="row" style="margin-top:6px"><button id="setrec">Set record button</button><button id="setret">Set retrace button</button></div>
- <div class="hint" id="bindst" style="text-align:left"></div>
- <label>Function buttons (lights etc.)</label>
- <div class="row"><button data-b="0">F1</button><button data-b="1">F2</button><button data-b="2">F3</button><button data-b="3">F4</button></div>
+<div class="grid">
+
+ <div class="panel">
+  <div class="bar"><span><span id="dot" class="dot"></span><span id="st">Not paired</span></span>
+   <button id="pair" class="primary">Pair car</button></div>
+  <div id="pad"><div id="knob"></div></div>
+  <div class="hint" style="text-align:center">Drag, or W/A/S/D · Space = stop</div>
+  <button class="stop" id="stopb">STOP</button>
+ </div>
+
+ <div class="panel">
+  <h2>Driving</h2>
+  <label>Speed level <span id="lvtxt">2 / 4 (50%)</span></label>
+  <div class="lv"><button data-l="1">1</button><button data-l="2">2</button><button data-l="3">3</button><button data-l="4">4</button></div>
+  <label>Live command <span id="cmdtxt">stopped</span></label>
+  <label><span>Swap left / right (on-screen &amp; keys)</span><input id="swap" type="checkbox"></label>
+  <h2 style="margin-top:14px">Path</h2>
+  <div class="row"><button id="recb" class="rec">⏺ Record</button><button id="retb">↩ Retrace</button></div>
+  <div class="hint" id="recst">Nothing recorded.</div>
+  <h2 style="margin-top:14px">Functions</h2>
+  <div class="row"><button data-f="f1">F1</button><button data-f="f2">F2</button><button data-f="f3">F3</button></div>
+ </div>
+
+ <div class="panel">
+  <h2>🎮 Gamepad</h2>
+  <div class="hint" id="gpname">Not connected</div>
+  <div class="gpviz">
+   <div class="stick" id="lstick"><i></i></div>
+   <div style="flex:1;max-width:160px">
+    <div class="hint">Throttle <span id="thrv">0%</span></div><div class="meter"><b id="thrm"></b></div>
+    <div class="hint" style="margin-top:8px">Steer <span id="stv">0%</span></div><div class="meter"><b id="stm"></b></div>
+   </div>
+  </div>
+  <div class="hint">Buttons (lit = pressed) · last pressed: <b id="lastb">–</b></div>
+  <div class="btns" id="btns"></div>
+  <h2 style="margin-top:14px">Button mapping</h2>
+  <table id="binds"></table>
+  <div class="hint" id="learnst" style="margin-top:6px"></div>
+ </div>
+
 </div>
-<div class="hint">Keyboard: W/S forward/back · A/D turn · Space stop · Shift = full speed</div>
 <script>
 const $=id=>document.getElementById(id);
-let ws,paired=false,cmd={forward:0,turn:0},funcs=0,boost=false,last="";
+const NAMES={speed:"Speed level (LB)",stop:"Stop",record:"Record path (MR)",retrace:"Retrace path (ML)",f1:"F1",f2:"F2",f3:"F3"};
+let ws,S={},last="",cmd={forward:0,turn:0},bindKey="";
 function connect(){
   ws=new WebSocket((location.protocol=="https:"?"wss://":"ws://")+location.host+"/ws");
-  ws.onmessage=e=>{const s=JSON.parse(e.data);paired=s.paired;
-    $("dot").className="dot"+(paired?" on":"");
-    $("st").textContent=s.busy?"Pairing… keep the car on":s.error?s.error:paired?"Paired · car "+s.car_id:"Not paired";
-    $("pair").disabled=s.busy;$("pair").textContent=paired?"Re-pair":"Pair car";};
+  ws.onmessage=e=>{S=JSON.parse(e.data);render()};
   ws.onclose=()=>{$("st").textContent="Server disconnected";$("dot").className="dot";setTimeout(connect,1000)};
 }
+const tx=o=>ws&&ws.readyState==1&&ws.send(JSON.stringify(o));
 connect();
-$("pair").onclick=()=>ws.send(JSON.stringify({type:"pair"}));
-for(const id of["speed","steer"])$(id).oninput=()=>{$(id[0]=="s"&&id=="speed"?"sv":"tv").textContent=$(id).value;send(true)};
-$("swap").onchange=()=>send(true);
-document.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{funcs^=1<<b.dataset.b;b.classList.toggle("act");send(true)});
-function send(force){
-  if(!ws||ws.readyState!=1||play)return;
-  let turn=cmd.turn*($("swap").checked?-1:1);
-  const m={type:"drive",forward:cmd.forward,turn,speed:boost?100:+$("speed").value,steer:+$("steer").value,funcs};
-  const k=JSON.stringify(m); if(k!==last||force){last=k;tx(m)}
+
+function render(){
+  $("dot").className="dot"+(S.paired?" on":"");
+  $("st").textContent=S.busy?"Pairing… keep the car on":S.error?S.error:S.paired?"Paired · car "+S.car_id:"Not paired";
+  $("pair").disabled=S.busy;$("pair").textContent=S.paired?"Re-pair":"Pair car";
+  $("lvtxt").textContent=`${S.level} / 4 (${S.speed_max}%)`;
+  document.querySelectorAll("[data-l]").forEach(b=>b.classList.toggle("act",+b.dataset.l==S.level));
+  document.querySelectorAll("[data-f]").forEach(b=>b.classList.toggle("act",!!(S.funcs&(1<<(+b.dataset.f[1]-1)))));
+  const c=S.cmd||{};
+  $("cmdtxt").textContent=(c.forward>0?"forward ":c.forward<0?"reverse ":"")+(c.turn?(c.turn>0?"left ":"right "):"")+
+    (c.forward||c.turn?`· speed ${c.speed}% · steer ${c.steer}%`:"stopped");
+  $("recb").classList.toggle("act",!!S.recording);$("recb").textContent=S.recording?"⏹ Stop recording":"⏺ Record";
+  $("retb").classList.toggle("act",!!S.retracing);$("retb").textContent=S.retracing?"⏹ Stop retrace":"↩ Retrace";
+  $("recst").textContent=S.recording?"Recording… drive the car.":S.retracing?"Retracing the path in reverse…":
+    S.path_len?`Saved path: ${S.path_secs}s, ${S.path_len} steps.`:"Nothing recorded.";
+  const g=S.gamepad||{},ax=g.axes||{},pressed=g.pressed||[];
+  $("gpname").textContent=g.connected?g.name:"Not connected — plug in / switch on the gamepad";
+  const lx=ax[0]||0,ly=ax[1]||0;
+  $("lstick").firstElementChild.style.transform=`translate(${lx*34}px,${ly*34}px)`;
+  $("thrv").textContent=Math.round(-ly*100)+"%";$("stv").textContent=Math.round(lx*100)+"%";
+  setMeter("thrm",-ly);setMeter("stm",lx);
+  $("lastb").textContent=g.last_button??"–";
+  const n=Math.max(15,...pressed.map(x=>x+1));
+  $("btns").innerHTML=Array.from({length:n},(_,i)=>`<span class="${pressed.includes(i)?"on":""}">${i}</span>`).join("");
+  const bk=JSON.stringify([g.binds,g.learn]);               // only rebuild table when it changes
+  if(bk!==bindKey){bindKey=bk;const bx=g.binds||{};
+    $("binds").innerHTML=Object.keys(NAMES).map(k=>`<tr><td>${NAMES[k]}</td><td>${bx[k]??"—"}</td>
+      <td><button data-learn="${k}" class="${g.learn==k?"act":""}">${g.learn==k?"Press…":"Set"}</button></td></tr>`).join("");}
+  $("learnst").textContent=g.learn?`Press the gamepad button for “${NAMES[g.learn]}”…`:"Click “Set”, then press the gamepad button.";
 }
-// joystick
+function setMeter(id,v){const m=$(id);m.style.left=(v<0?50+v*50:50)+"%";m.style.width=Math.abs(v)*50+"%"}
+document.addEventListener("click",e=>{
+  const t=e.target;
+  if(t.dataset.learn)tx({type:"learn",name:t.dataset.learn});
+  if(t.dataset.l)tx({type:"level",level:+t.dataset.l});
+  if(t.dataset.f)tx({type:"action",name:t.dataset.f});
+});
+$("pair").onclick=()=>tx({type:"pair"});
+$("recb").onclick=()=>tx({type:"action",name:"record"});
+$("retb").onclick=()=>tx({type:"action",name:"retrace"});
+$("stopb").onclick=()=>{cmd={forward:0,turn:0};setKnob(0,0);tx({type:"action",name:"stop"})};
+
+// on-screen joystick + keyboard (speed is scaled by the speed level on the server)
+function drive(){
+  const m={type:"drive",forward:cmd.forward,turn:cmd.turn*($("swap").checked?-1:1),speed:100,steer:100};
+  const k=JSON.stringify(m);if(k!==last){last=k;tx(m)}
+}
 const pad=$("pad"),knob=$("knob");let drag=false;
-function setKnob(x,y){knob.style.left=85+x+"px";knob.style.top=85+y+"px"}
+function setKnob(x,y){knob.style.left=72+x+"px";knob.style.top=72+y+"px"}
 function padMove(e){if(!drag)return;const r=pad.getBoundingClientRect();
-  let x=e.clientX-r.left-130,y=e.clientY-r.top-130;const d=Math.hypot(x,y),R=100;
+  let x=e.clientX-r.left-110,y=e.clientY-r.top-110;const d=Math.hypot(x,y),R=80;
   if(d>R){x*=R/d;y*=R/d}setKnob(x,y);
-  cmd.forward=y<-30?1:y>30?-1:0; cmd.turn=x>30?-1:x<-30?1:0; send()}
+  cmd.forward=y<-25?1:y>25?-1:0;cmd.turn=x>25?-1:x<-25?1:0;drive()}
 pad.onpointerdown=e=>{drag=true;pad.setPointerCapture(e.pointerId);padMove(e)};
 pad.onpointermove=padMove;
-pad.onpointerup=pad.onpointercancel=()=>{drag=false;setKnob(0,0);cmd={forward:0,turn:0};send()};
-$("stopb").onclick=()=>{cmd={forward:0,turn:0};setKnob(0,0);send(true)};
-// keyboard
+pad.onpointerup=pad.onpointercancel=()=>{drag=false;setKnob(0,0);cmd={forward:0,turn:0};drive()};
 const keys=new Set();
-function fromKeys(){cmd.forward=(keys.has("w")?1:0)-(keys.has("s")?1:0);
-  cmd.turn=(keys.has("a")?1:0)-(keys.has("d")?1:0);send()}
-addEventListener("keydown",e=>{const k=e.key.toLowerCase();boost=e.shiftKey;
+function fromKeys(){cmd.forward=(keys.has("w")?1:0)-(keys.has("s")?1:0);cmd.turn=(keys.has("a")?1:0)-(keys.has("d")?1:0);drive()}
+addEventListener("keydown",e=>{const k=e.key.toLowerCase();
   if(k==" "){keys.clear();fromKeys();e.preventDefault();return}
-  if("wasd".includes(k)&&k.length==1){keys.add(k);fromKeys()}});
-addEventListener("keyup",e=>{boost=e.shiftKey;keys.delete(e.key.toLowerCase());fromKeys()});
+  if(k.length==1&&"wasd".includes(k)){keys.add(k);fromKeys()}});
+addEventListener("keyup",e=>{keys.delete(e.key.toLowerCase());fromKeys()});
 addEventListener("blur",()=>{keys.clear();fromKeys()});
-// ---- record & retrace
-let rec=null, path=[], play=null, gpAll=[], lastBtn=null, learn=null;
-const bind={rec:+(localStorage.getItem("bind_rec")??-1), ret:+(localStorage.getItem("bind_ret")??-1)};
-function showBinds(){$("bindst").textContent=learn?`Press the gamepad button to use for ${learn=="rec"?"Record":"Retrace"}…`:
-  `Record = button ${bind.rec<0?"(not set)":bind.rec} · Retrace = button ${bind.ret<0?"(not set)":bind.ret}`}
-showBinds();
-$("setrec").onclick=()=>{learn="rec";showBinds()}; $("setret").onclick=()=>{learn="ret";showBinds()};
-function tx(m){ws.send(JSON.stringify(m)); if(rec)rec.push({t:performance.now(),m})}
-function toggleRec(){
-  if(play)return;
-  if(!rec){rec=[{t:performance.now(),m:{type:"drive",forward:0,turn:0,speed:0,steer:100,funcs}}];
-    $("recb").textContent="⏹ Stop recording";$("recb").classList.add("act");$("recst").textContent="Recording… drive the car.";}
-  else{rec.push({t:performance.now(),m:{type:"drive",forward:0,turn:0,speed:0,steer:100,funcs}});
-    path=rec;rec=null;$("recb").textContent="⏺ Record";$("recb").classList.remove("act");
-    $("recst").textContent=`Recorded ${((path.at(-1).t-path[0].t)/1000).toFixed(1)} s, ${path.length} steps. Press Retrace to drive it back.`;}
-}
-function stopPlay(){if(play){clearTimeout(play);play=null}
-  ws.send(JSON.stringify({type:"drive",forward:0,turn:0,speed:0,steer:100,funcs}));$("retb").classList.remove("act");
-  $("recst").textContent="Retrace stopped.";}
-function retrace(){
-  if(rec)toggleRec();
-  if(play){stopPlay();return}
-  if(path.length<2){$("recst").textContent="Record a path first.";return}
-  // walk the recording backwards: each step runs for the same time, with direction flipped
-  const steps=[];
-  for(let i=path.length-2;i>=0;i--){const m={...path[i].m,forward:-path[i].m.forward,funcs};
-    steps.push({m,d:path[i+1].t-path[i].t});}
-  let i=0;$("retb").classList.add("act");
-  const next=()=>{if(i>=steps.length){play=null;stopPlay();$("recst").textContent="Retrace done.";return}
-    const s=steps[i++];ws.send(JSON.stringify(s.m));
-    $("recst").textContent=`Retracing… ${i}/${steps.length}`;play=setTimeout(next,s.d)};
-  play=setTimeout(next,0);
-}
-$("recb").onclick=toggleRec; $("retb").onclick=retrace;
-// ---- gamepad (standard mapping: 0=A 1=B 2=X 3=Y, 6=LT 7=RT, axes 0/1 left stick, 2/3 right stick)
-let spdLvl=2; $("speed").value=50; $("sv").textContent=50;
-const DZ=0.15; let gpPrev=[], gpWasActive=false;
-const dz=v=>Math.abs(v)<DZ?0:v;
-function gpLoop(){
-  requestAnimationFrame(gpLoop);
-  const gp=[...navigator.getGamepads()].find(g=>g&&g.connected);
-  if(!gp){$("gpst").textContent="No gamepad detected. Press any button on it.";return}
-  const b=i=>gp.buttons[i]?gp.buttons[i].value:0, pressed=i=>gp.buttons[i]&&gp.buttons[i].pressed;
-  let thr = $("gpmode").value=="triggers" ? b(7)-b(6) : -dz(gp.axes[1]||0);
-  const steerX=dz(gp.axes[0]||0);
-  // LB (button 4): cycle speed level 25/50/75/100 %
-  const lb=pressed(4); if(lb&&!gpPrev[4]){spdLvl=spdLvl%4+1;$("speed").value=spdLvl*25;$("sv").textContent=spdLvl*25;$("lvl").textContent=spdLvl+" / 4"}
-  gpPrev[4]=lb;
-  thr=dz(thr);
-  $("gpst").textContent=`${gp.id.slice(0,40)} [${gp.mapping||"non-standard"}] · throttle ${(thr*100|0)}% · steer ${(steerX*100|0)}%  (A–Y = F1–F4, B = stop) · last button: ${lastBtn??"–"}`;
-  // record / retrace bindings (any button index, incl. MR/ML)
-  gp.buttons.forEach((bt,i)=>{const p=bt.pressed;
-    if(p&&!gpAll[i]){
-      if(learn){bind[learn]=i;localStorage.setItem("bind_"+learn,i);learn=null;showBinds()}
-      else if(i===bind.rec)toggleRec();
-      else if(i===bind.ret)retrace();
-      lastBtn=i;}
-    gpAll[i]=p});
-  if(!$("gpon").checked||play)return;
-  // edge-triggered buttons
-  [0,1,2,3].forEach(i=>{const p=pressed(i);if(p&&!gpPrev[i]){
-      if(i==1){if(play)stopPlay();cmd={forward:0,turn:0};send(true)}
-      else{const bit={0:0,2:1,3:2}[i];funcs^=1<<bit;document.querySelector(`[data-b="${bit}"]`).classList.toggle("act");send(true)}}
-    gpPrev[i]=p});
-  const active=thr!==0||steerX!==0;
-  if(!active&&!gpWasActive)return;          // idle: don't fight the joystick/keyboard
-  gpWasActive=active;
-  const max=+$("speed").value;
-  cmd.forward=thr>0?1:thr<0?-1:0;
-  cmd.turn=steerX<0?1:steerX>0?-1:0;
-  const m={type:"drive",forward:cmd.forward,turn:cmd.turn*($("swap").checked?-1:1),
-    speed:Math.max(1,Math.round(Math.abs(thr)*max)),steer:Math.max(10,Math.round(Math.abs(steerX)*+$("steer").value)),funcs};
-  const k=JSON.stringify(m); if(k!==last&&ws&&ws.readyState==1){last=k;tx(m)}
-}
-addEventListener("gamepadconnected",e=>$("gpst").textContent="Connected: "+e.gamepad.id);
-requestAnimationFrame(gpLoop);
 </script></body></html>

@@ -3,3 +3,4 @@ __pycache__/
 *.apk
 server.log
 server.pid
+gamepad.json
