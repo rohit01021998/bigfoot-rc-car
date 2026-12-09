@@ -66,11 +66,14 @@ td:last-child{text-align:right}td button{padding:5px 10px;font-size:13px}
   <h2>🎮 Gamepad</h2>
   <div class="hint" id="gpname">Not connected</div>
   <div class="gpviz">
-   <div class="stick" id="lstick"><i></i></div>
-   <div style="flex:1;max-width:160px">
+   <div style="text-align:center"><div class="stick" id="lstick"><i></i></div><div class="hint">L: fwd/rev</div></div>
+   <div style="text-align:center"><div class="stick" id="rstick"><i></i></div><div class="hint">R: steer</div></div>
+  </div>
+  <div>
     <div class="hint">Throttle <span id="thrv">0%</span></div><div class="meter"><b id="thrm"></b></div>
-    <div class="hint" style="margin-top:8px">Steer <span id="stv">0%</span></div><div class="meter"><b id="stm"></b></div>
-   </div>
+    <div class="hint" style="margin-top:6px">Steer <span id="stv">0%</span></div><div class="meter"><b id="stm"></b></div>
+    <div class="hint" style="margin-top:6px">Trigger speed <span id="trv">0%</span> (LT/RT)</div><div class="meter"><b id="trm" style="left:0"></b></div>
+    <div class="hint" style="margin-top:6px" id="axraw"></div>
   </div>
   <div class="hint">Buttons (lit = pressed) · last pressed: <b id="lastb">–</b></div>
   <div class="btns" id="btns"></div>
@@ -108,10 +111,15 @@ function render(){
     S.path_len?`Saved path: ${S.path_secs}s, ${S.path_len} steps.`:"Nothing recorded.";
   const g=S.gamepad||{},ax=g.axes||{},pressed=g.pressed||[];
   $("gpname").textContent=g.connected?g.name:"Not connected — plug in / switch on the gamepad";
-  const lx=ax[0]||0,ly=ax[1]||0;
-  $("lstick").firstElementChild.style.transform=`translate(${lx*34}px,${ly*34}px)`;
-  $("thrv").textContent=Math.round(-ly*100)+"%";$("stv").textContent=Math.round(lx*100)+"%";
-  setMeter("thrm",-ly);setMeter("stm",lx);
+  const mp=g.map||{throttle:1,steer:2,triggers:[4,5]};
+  const ly=ax[mp.throttle]||0,rx=ax[mp.steer]||0;
+  $("lstick").firstElementChild.style.transform=`translate(${(ax[0]||0)*34}px,${ly*34}px)`;
+  $("rstick").firstElementChild.style.transform=`translate(${rx*34}px,${(ax[mp.steer+1]||0)*34}px)`;
+  const tr=Math.max(0,...mp.triggers.map(a=>((ax[a]??-1)+1)/2));
+  $("thrv").textContent=Math.round(-ly*100)+"%";$("stv").textContent=Math.round(rx*100)+"%";
+  $("trv").textContent=Math.round(tr*100)+"%";$("trm").style.width=tr*100+"%";
+  setMeter("thrm",-ly);setMeter("stm",rx);
+  $("axraw").textContent="Raw axes: "+Object.entries(ax).map(([k,v])=>k+":"+v.toFixed(2)).join("  ");
   $("lastb").textContent=g.last_button??"–";
   const n=Math.max(15,...pressed.map(x=>x+1));
   $("btns").innerHTML=Array.from({length:n},(_,i)=>`<span class="${pressed.includes(i)?"on":""}">${i}</span>`).join("");

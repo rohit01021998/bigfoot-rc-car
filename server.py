@@ -8,8 +8,11 @@ from gamepad import Gamepad
 ROOT = pathlib.Path(__file__).parent
 CFG_FILE = ROOT / "gamepad.json"
 DEFAULT_CFG = {  # EvoFox One S as seen by Linux (generic HID layout); re-bind from the UI
-    "steer_axis": 0, "throttle_axis": 1, "invert_throttle": True, "deadzone": 0.15,
-    "buttons": {"speed": 6, "stop": 1, "record": None, "retrace": None, "f1": 0, "f2": 3, "f3": 4},
+    "throttle_axis": 1, "invert_throttle": True,   # left stick up/down = forward/reverse
+    "steer_axis": 2,                                # right stick left/right = steering
+    "trigger_axes": [4, 5],                         # LT / RT analog (-1 rest .. +1 full) = speed
+    "deadzone": 0.15,
+    "buttons": {"speed": 6, "stop": 1, "record": 14, "retrace": 13, "f1": 0, "f2": 3, "f3": 4},
 }
 cfg = {**DEFAULT_CFG, **(json.loads(CFG_FILE.read_text()) if CFG_FILE.exists() else {})}
 cfg["buttons"] = {**DEFAULT_CFG["buttons"], **cfg.get("buttons", {})}
@@ -120,12 +123,15 @@ async def on_axes():
     f = lambda v: 0.0 if abs(v) < dz else v
     thr = f(gp.axes.get(cfg["throttle_axis"], 0.0)) * (-1 if cfg["invert_throttle"] else 1)
     st = f(gp.axes.get(cfg["steer_axis"], 0.0))
+    trig = max([(gp.axes.get(a, -1.0) + 1) / 2 for a in cfg["trigger_axes"]] + [0.0])
+    trig = 0.0 if trig < 0.05 else trig
     active = bool(thr or st)
-    if active or gp_active:          # only take over while the stick is moved
+    if active or gp_active:          # only take over while a stick is moved
         gp_active = active
         maxs = state["level"] * 25
+        amount = trig if trig else abs(thr)          # triggers set speed; else stick depth
         await apply({"forward": (thr > 0) - (thr < 0), "turn": (st < 0) - (st > 0),
-                     "speed": max(1, round(abs(thr) * maxs)) if thr else 0,
+                     "speed": max(1, round(amount * maxs)) if thr else 0,
                      "steer": max(10, round(abs(st) * 100)) if st else 0}, "gamepad")
 
 
@@ -138,6 +144,7 @@ def status():
             "gamepad": {"connected": gp.connected, "name": gp.name,
                         "axes": {k: round(v, 2) for k, v in sorted(gp.axes.items())},
                         "pressed": [k for k, v in sorted(gp.buttons.items()) if v],
+                        "map": {"throttle": cfg["throttle_axis"], "steer": cfg["steer_axis"], "triggers": cfg["trigger_axes"]},
                         "last_button": last_button, "learn": learn, "binds": cfg["buttons"]}}
 
 
